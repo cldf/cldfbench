@@ -69,6 +69,25 @@ def test_datadir_excel(datadir):
     assert data[2] == ['2']
 
 
+def test_xlsx2csv_preserves_sheets_with_colliding_filenames(datadir):
+    from openpyxl import Workbook
+
+    sheets = ['2026 Jan', '2026-Jan', '2026Jan2', '2026-Jan2']
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    for i, name in enumerate(sheets):
+        workbook.create_sheet(name).append([i])
+    workbook.save(datadir / 'sales.xlsx')
+
+    result = datadir.xlsx2csv('sales.xlsx')
+    assert len(set(result.values())) == len(sheets)
+    assert result['2026 Jan'].name == 'sales.2026Jan.csv'
+    assert result['2026Jan2'].name == 'sales.2026Jan2.csv'
+    assert [datadir.read_csv(result[name]) for name in sheets] == [
+        [[str(i)]] for i in range(len(sheets))]
+    assert datadir.xlsx2csv('sales.xlsx') == result
+
+
 def test_datadir_ods(datadir):
     res = datadir.ods2csv(datadir / 'test.ods')
     assert res['Sheet2'].stem == 'test.Sheet2'

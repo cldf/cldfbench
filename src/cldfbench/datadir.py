@@ -50,6 +50,18 @@ PathDictType = dict[str, pathlib.Path]
 LogType = Optional[logging.Logger]
 
 
+def _sheet_csv_path(
+        outdir: pathlib.Path, stem: str, name: str, used: set[str]) -> pathlib.Path:
+    base = f'{stem}.{slug(name, lowercase=False)}'
+    filename = f'{base}.csv'
+    counter = itertools.count(2)
+    while filename.casefold() in used:
+        # A hyphen cannot occur in a slug, so it also keeps natural names such as Sheet2.
+        filename = f'{base}-{next(counter)}.csv'
+    used.add(filename.casefold())
+    return outdir / filename
+
+
 def _real_len(seq, pred=bool):
     for index in range(len(seq) - 1, -1, -1):
         if pred(seq[index]):
@@ -249,9 +261,10 @@ class DataDir(type(pathlib.Path())):
 
         outdir = outdir or self
         res = {}
+        used = set()
         for table in tables:
             table_name = table.attributes[ODF_NS_TABLE, 'name']
-            csv_path = outdir / f'{fname.stem}.{slug(table_name, lowercase=False)}.csv'
+            csv_path = _sheet_csv_path(outdir, fname.stem, table_name, used)
             with dsv.UnicodeWriter(csv_path) as writer:
                 writer.writerows(_ods_to_list(table))
             res[table_name] = csv_path
@@ -278,10 +291,11 @@ class DataDir(type(pathlib.Path())):
             if 'xlsx' in str(e):
                 raise ValueError('To read xlsx files, call xlsx2csv!') from e
             raise  # pragma: no cover
+        used = set()
         for sname in wb.sheet_names():
             sheet = wb.sheet_by_name(sname)
             if sheet.nrows:
-                path = outdir.joinpath(fname.stem + '.' + slug(sname, lowercase=False) + '.csv')
+                path = _sheet_csv_path(outdir, fname.stem, sname, used)
                 with dsv.UnicodeWriter(path) as writer:
                     for i in range(sheet.nrows):
                         writer.writerow([col.value for col in sheet.row(i)])
@@ -315,9 +329,10 @@ class DataDir(type(pathlib.Path())):
         res = {}
         outdir = outdir or self
         wb = openpyxl.load_workbook(str(fname), data_only=True)
+        used = set()
         for sname in wb.sheetnames:
             sheet = wb[sname]
-            path = outdir.joinpath(fname.stem + '.' + slug(sname, lowercase=False) + '.csv')
+            path = _sheet_csv_path(outdir, fname.stem, sname, used)
             with dsv.UnicodeWriter(path) as writer:
                 for row in sheet.rows:
                     writer.writerow([_excel_value(col.value) for col in row])
